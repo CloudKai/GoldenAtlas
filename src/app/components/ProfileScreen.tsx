@@ -348,15 +348,15 @@ export function ProfileScreen() {
 
   const signOut = () => {
     if (isGuest && !window.confirm(GUEST_LEAVE_WARNING)) return;
-    endSession();
-    navigate("/", { replace: true });
+    void endSession();
+    navigate("/", { replace: true, flushSync: true });
   };
 
   // Guest data stays on this device, so it cannot move into the new account.
   const createAccountFromGuest = () => {
     if (!window.confirm(GUEST_LEAVE_WARNING)) return;
-    endSession();
-    navigate("/signup", { replace: true });
+    void endSession();
+    navigate("/signup", { replace: true, flushSync: true });
   };
 
   const finishPanelAction = (message: string) => {
@@ -463,7 +463,7 @@ export function ProfileScreen() {
 
       {notice && <div className="absolute bottom-4 left-1/2 z-[80] -translate-x-1/2 whitespace-nowrap rounded-full px-4 py-2 shadow-xl" style={{ background: "var(--foreground)", color: "var(--background)", fontSize: "12px", fontWeight: 550 }} role="status">{notice}</div>}
 
-      {panel === "theme" && <Sheet title="Appearance" description="Choose how Golden Atlas looks on this device." onClose={() => setPanel(null)}><ChoiceList values={["System", "Light", "Dark"] as const} selected={{ system: "System", light: "Light", dark: "Dark" }[theme]} descriptionFor={(value) => ({ System: "Match your device setting", Light: "Always use the light theme", Dark: "Always use the dark theme" })[value]} onSelect={(value) => { setTheme(value.toLowerCase() as ThemePreference); setPanel(null); }} /></Sheet>}
+      {panel === "theme" && <Sheet title="Appearance" description="Choose how Golden Atlas looks on this device." onClose={() => setPanel(null)}><ChoiceList values={["System", "Light", "Dark"] as const} selected={{ system: "System", light: "Light", dark: "Dark" }[theme]} descriptionFor={(value) => ({ System: "Match your device setting", Light: "Always use the light theme", Dark: "Always use the dark theme" })[value] ?? value} onSelect={(value) => { setTheme(value.toLowerCase() as ThemePreference); setPanel(null); }} /></Sheet>}
       {panel === "slide-duration" && <Sheet title="Slide duration" description="This timer resets whenever you move to another image." onClose={() => setPanel(null)}><ChoiceList values={["3 seconds", "5 seconds", "8 seconds", "12 seconds"]} selected={`${slideshow.duration} seconds`} onSelect={(value) => updateSlideshow({ duration: Number(value.split(" ")[0]) })} /></Sheet>}
       {panel === "transition" && <Sheet title="Transition style" description="Choose the animation used between memories." onClose={() => setPanel(null)}><ChoiceList<SlideshowTransition> values={["Fade", "Dissolve", "None"]} selected={slideshow.transition} onSelect={(value) => updateSlideshow({ transition: value })} /></Sheet>}
       {panel === "order" && <Sheet title="Memory order" description="Choose the initial order for every slideshow." onClose={() => setPanel(null)}><ChoiceList<SlideshowOrder> values={["Chronological", "Newest first", "Shuffle"]} selected={slideshow.order} onSelect={(value) => updateSlideshow({ order: value })} /></Sheet>}

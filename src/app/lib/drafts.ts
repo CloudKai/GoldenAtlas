@@ -74,6 +74,7 @@ export interface NewTripDraft {
   startDate: string;
   endDate: string;
   journal: string;
+  favouriteMemory?: string;
   mood: string;
   rating: number;
   selectedCityIds: string[];
@@ -84,13 +85,19 @@ export interface NewTripDraft {
 
 /** True when there is something worth offering to restore. */
 export const newTripDraftHasContent = (draft: NewTripDraft) =>
-  Boolean(draft.title.trim() || draft.startDate || draft.endDate || draft.journal.trim() || draft.selectedCityIds.length || draft.customPlaces.length || draft.companions.length || draft.expense);
+  Boolean(draft.title.trim() || draft.startDate || draft.endDate || draft.journal.trim() || draft.favouriteMemory?.trim() || draft.selectedCityIds.length || draft.customPlaces.length || draft.companions.length || draft.expense);
 
 // ---------------------------------------------------------------------------
 // Draft of edits to an existing trip
 // ---------------------------------------------------------------------------
 
 export interface TripEditDraft {
+  countryId?: string;
+  country?: string;
+  countryFlag?: string;
+  city?: string;
+  stops?: Trip["stops"];
+  favouriteMemory?: string;
   title: string;
   startDate: string;
   endDate: string;
@@ -107,6 +114,8 @@ export interface TripEditDraft {
 
 export function toEditDraft(trip: Trip): TripEditDraft {
   return {
+    countryId: trip.countryId, country: trip.country, countryFlag: trip.countryFlag, city: trip.city,
+    stops: trip.stops, favouriteMemory: trip.favouriteMemory,
     title: trip.title, startDate: trip.startDate, endDate: trip.endDate, journal: trip.journal, mood: trip.mood, rating: trip.rating,
     companions: trip.companions, expense: trip.expense, places: trip.places, days: trip.days ?? [],
     captions: Object.fromEntries(trip.photos.map((photo) => [photo.id, photo.caption])),
@@ -116,6 +125,12 @@ export function toEditDraft(trip: Trip): TripEditDraft {
 export function applyEditDraft(trip: Trip, draft: TripEditDraft): Trip {
   return {
     ...trip,
+    countryId: draft.countryId ?? trip.countryId,
+    country: draft.country ?? trip.country,
+    countryFlag: draft.countryFlag ?? trip.countryFlag,
+    city: draft.city ?? trip.city,
+    favouriteMemory: draft.favouriteMemory ?? trip.favouriteMemory,
+    stops: draft.stops ?? trip.stops,
     title: draft.title, startDate: draft.startDate, endDate: draft.endDate, journal: draft.journal, mood: draft.mood, rating: draft.rating,
     companions: draft.companions, expense: draft.expense, places: draft.places, days: draft.days,
     photos: trip.photos.map((photo) => draft.captions[photo.id] !== undefined ? { ...photo, caption: draft.captions[photo.id] } : photo),
@@ -123,4 +138,7 @@ export function applyEditDraft(trip: Trip, draft: TripEditDraft): Trip {
 }
 
 /** Whether editing has changed anything, so a draft is only written for real changes. */
-export const editDraftDiffers = (trip: Trip, draft: TripEditDraft) => JSON.stringify(toEditDraft(trip)) !== JSON.stringify(draft);
+export const editDraftDiffers = (trip: Trip, draft: TripEditDraft) => {
+  const saved = toEditDraft(trip);
+  return JSON.stringify(saved) !== JSON.stringify({ ...saved, ...draft });
+};

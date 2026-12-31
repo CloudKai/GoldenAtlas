@@ -4,20 +4,20 @@
   --font-size: 16px;
 
   /* Golden Atlas — Light Mode */
-  --background: #FAF8F4;
-  --foreground: #1A1814;
+  --background: #faf8f1;
+  --foreground: #103e3b;
   --card: #FFFFFF;
-  --card-foreground: #1A1814;
+  --card-foreground: #103e3b;
   --popover: #FFFFFF;
-  --popover-foreground: #1A1814;
+  --popover-foreground: #103e3b;
   --primary: #C9A84C;
-  --primary-foreground: #1A1814;
+  --primary-foreground: #103e3b;
   --secondary: #F0ECE4;
-  --secondary-foreground: #1A1814;
+  --secondary-foreground: #103e3b;
   --muted: #E8E4DC;
-  --muted-foreground: #6B6560;
+  --muted-foreground: #54706c;
   --accent: #F5F0E8;
-  --accent-foreground: #1A1814;
+  --accent-foreground: #103e3b;
   --destructive: #C0392B;
   --destructive-foreground: #FFFFFF;
   --border: rgba(26, 24, 20, 0.10);
@@ -30,7 +30,7 @@
   --radius: 0.75rem;
 
   /* Golden Atlas custom tokens */
-  --gold: #C9A84C;
+  --gold: #edb94f;
   --gold-dark: #A8893D;
   --gold-light: #F0E4C4;
   --gold-muted: #E8D9A8;
@@ -59,26 +59,25 @@
   --chart-4: #7A9DC0;
   --chart-5: #A8C07A;
 
-  --sidebar: #FAF8F4;
-  --sidebar-foreground: #1A1814;
+  --sidebar: #faf8f1;
+  --sidebar-foreground: #103e3b;
   --sidebar-primary: #C9A84C;
-  --sidebar-primary-foreground: #1A1814;
+  --sidebar-primary-foreground: #103e3b;
   --sidebar-accent: #F0ECE4;
-  --sidebar-accent-foreground: #1A1814;
+  --sidebar-accent-foreground: #103e3b;
   --sidebar-border: rgba(26, 24, 20, 0.10);
   --sidebar-ring: #C9A84C;
 }
 
 .dark {
-  /* Codex-inspired neutral dark mode with Golden Atlas accents */
-  --background: #0D0D0D;
+  --background: #142523;
   --foreground: #EDEDED;
   --card: #171717;
   --card-foreground: #EDEDED;
   --popover: #1C1C1C;
   --popover-foreground: #EDEDED;
   --primary: #C9A84C;
-  --primary-foreground: #1A1814;
+  --primary-foreground: #103e3b;
   --secondary: #202020;
   --secondary-foreground: #EDEDED;
   --muted: #262626;
@@ -95,7 +94,7 @@
   --font-weight-normal: 400;
   --ring: #C9A84C;
 
-  --gold: #C9A84C;
+  --gold: #edb94f;
   --gold-dark: #A8893D;
   --gold-light: #302A19;
   --gold-muted: #463A18;
@@ -127,7 +126,7 @@
   --sidebar: #0D0D0D;
   --sidebar-foreground: #EDEDED;
   --sidebar-primary: #C9A84C;
-  --sidebar-primary-foreground: #1A1814;
+  --sidebar-primary-foreground: #103e3b;
   --sidebar-accent: #202020;
   --sidebar-accent-foreground: #EDEDED;
   --sidebar-border: rgba(255, 255, 255, 0.11);
@@ -194,83 +193,13 @@
     -moz-osx-font-smoothing: grayscale;
   }
 
-  body,
-  .app-canvas {
-    transition: background-color 180ms ease, color 180ms ease;
+  button:enabled {
+    cursor: pointer;
   }
 
-  .app-canvas {
-    background: linear-gradient(135deg, #E8E4DC 0%, #D4CFC6 100%);
-  }
-
-  .dark .app-canvas {
-    background: #080808;
-  }
-
-  .world-map-country {
-    transform-box: fill-box;
-    transform-origin: center;
-  }
-
-  /* SVG paths use their rectangular bounding box for the browser's default
-     focus outline. Draw keyboard focus on the geography instead. */
-  .world-map-country:focus,
-  .world-map-small-country:focus,
-  .world-map-city-marker:focus {
-    outline: none;
-  }
-
-  .world-map-country:focus-visible {
-    stroke: var(--map-selected-border);
-    stroke-width: 2;
-    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--map-selected-border) 72%, transparent));
-  }
-
-  .world-map-small-country:focus-visible .world-map-small-country-dot {
-    stroke: var(--map-selected-border);
-    stroke-width: 2;
-    filter: drop-shadow(0 0 4px color-mix(in srgb, var(--map-selected-border) 72%, transparent));
-  }
-
-  .world-map-city-marker:focus-visible .world-map-city-marker-dot {
-    stroke: var(--map-city-marker-border);
-    stroke-width: 3;
-    filter: drop-shadow(0 0 5px color-mix(in srgb, var(--map-city-marker) 80%, transparent));
-  }
-
-  .world-map-country:not(.world-map-country--selected):hover {
-    filter: brightness(1.08);
-    stroke: var(--map-selected-border);
-  }
-
-  .world-map-country--selected {
-    animation: golden-atlas-country-blink 1.25s ease-in-out infinite;
-  }
-
-  .world-map-marker-pulse {
-    transform-box: fill-box;
-    transform-origin: center;
-    animation: golden-atlas-marker-pulse 1.25s ease-out infinite;
-  }
-
-  @keyframes golden-atlas-country-blink {
-    0%, 100% {
-      opacity: 1;
-    }
-    50% {
-      opacity: 0.48;
-    }
-  }
-
-  @keyframes golden-atlas-marker-pulse {
-    0% {
-      opacity: 0.9;
-      transform: scale(0.72);
-    }
-    75%, 100% {
-      opacity: 0;
-      transform: scale(1.35);
-    }
+  :is(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--foreground);
+    outline-offset: 2px;
   }
 
   .reduce-motion *,
@@ -289,20 +218,6 @@
 
   .scrollbar-hidden::-webkit-scrollbar {
     display: none;
-  }
-
-  /* Keep every page scrollable by touch, wheel, trackpad, and keyboard without a visible track. */
-  .app-canvas,
-  .app-canvas * {
-    scrollbar-width: none;
-    -ms-overflow-style: none;
-  }
-
-  .app-canvas::-webkit-scrollbar,
-  .app-canvas *::-webkit-scrollbar {
-    display: none;
-    width: 0;
-    height: 0;
   }
 
   @media (prefers-reduced-motion: reduce) {

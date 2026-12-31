@@ -1,10 +1,10 @@
-import { createBrowserRouter, redirect } from "react-router";
+import { createBrowserRouter, redirect, Outlet } from "react-router";
 import { SignInScreen } from "./components/SignInScreen";
 import { SignUpScreen } from "./components/SignUpScreen";
 import { LaunchScreen } from "./components/LaunchScreen";
 import { OnboardingScreen } from "./components/OnboardingScreen";
 import { AppLayout } from "./components/AppLayout";
-import { MapScreen } from "./components/MapScreen";
+
 import { TimelineScreen } from "./components/TimelineScreen";
 import { SlideshowScreen } from "./components/SlideshowScreen";
 import { StatisticsScreen } from "./components/StatisticsScreen";
@@ -24,6 +24,10 @@ import { AdminScreen } from "./components/AdminScreen";
 import { NotFoundScreen } from "./components/NotFoundScreen";
 import { RouteErrorScreen } from "./components/RouteErrorScreen";
 
+function AccountLayout() {
+  return <div className="relative mx-auto h-full max-w-xl"><Outlet /></div>;
+}
+
 export const router = createBrowserRouter([
   {
     ErrorBoundary: RouteErrorScreen,
@@ -33,32 +37,16 @@ export const router = createBrowserRouter([
         Component: LaunchScreen,
       },
       {
-        path: "/signin",
-        Component: SignInScreen,
-      },
-      {
-        path: "/signup",
-        Component: SignUpScreen,
-      },
-      {
-        path: "/auth/callback",
-        Component: AuthCallbackScreen,
-      },
-      {
-        path: "/auth/reset-password",
-        Component: ResetPasswordScreen,
-      },
-      {
-        path: "/onboarding",
-        Component: OnboardingScreen,
-      },
-      {
-        path: "/legal/:document",
-        Component: LegalScreen,
-      },
-      {
-        path: "/admin-login",
-        Component: AdminLoginScreen,
+        Component: AccountLayout,
+        children: [
+          { path: "/signin", Component: SignInScreen },
+          { path: "/signup", Component: SignUpScreen },
+          { path: "/auth/callback", Component: AuthCallbackScreen },
+          { path: "/auth/reset-password", Component: ResetPasswordScreen },
+          { path: "/onboarding", Component: OnboardingScreen },
+          { path: "/legal/:document", Component: LegalScreen },
+          { path: "/admin-login", Component: AdminLoginScreen },
+        ],
       },
       {
         Component: AdminProtectedRoute,
@@ -72,8 +60,8 @@ export const router = createBrowserRouter([
             path: "/app",
             Component: AppLayout,
             children: [
-              { index: true, Component: MapScreen },
-              { path: "map", Component: MapScreen },
+              { index: true, loader: () => redirect("/app/map") },
+              { path: "map", lazy: async () => ({ Component: (await import("./components/MapScreen")).MapScreen }) },
               { path: "trips", Component: TimelineScreen },
               { path: "timeline", loader: () => redirect("/app/trips") },
               { path: "memories", Component: MemoriesScreen },

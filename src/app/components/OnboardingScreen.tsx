@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
 import { ChevronRight, Globe, BookOpen, Play, Shield } from "lucide-react";
-import { markOnboardingComplete } from "../lib/preferences";
 
 const SLIDES = [
   {
@@ -9,7 +8,7 @@ const SLIDES = [
     colour: "#C9A84C",
     image: "https://images.unsplash.com/photo-1544735716-392fe2489ffa?w=600&q=80&auto=format&fit=crop",
     title: "Mark your world",
-    body: "Tap any country to mark it as visited. Watch your map fill with gold as your travels grow.",
+    body: "Spin the globe and tap a country to add a trip. It turns gold when your trip starts.",
   },
   {
     icon: BookOpen,
@@ -34,7 +33,7 @@ const SLIDES = [
   },
 ];
 
-export function OnboardingScreen({ onComplete }: { onComplete?: () => void }) {
+export function OnboardingScreen() {
   const navigate = useNavigate();
   const [index, setIndex] = useState(0);
   const slide = SLIDES[index];
@@ -42,9 +41,7 @@ export function OnboardingScreen({ onComplete }: { onComplete?: () => void }) {
   const isLast = index === SLIDES.length - 1;
 
   const finish = () => {
-    markOnboardingComplete();
-    if (onComplete) onComplete();
-    else navigate("/", { replace: true });
+    navigate("/", { replace: true });
   };
 
   const next = () => {

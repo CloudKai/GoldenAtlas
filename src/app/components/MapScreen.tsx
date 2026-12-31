@@ -1,609 +1,341 @@
-import { useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useNavigate } from "react-router";
-import { Search, Plus, List, ZoomIn, ZoomOut, RotateCcw, Info, X, MapPin, Camera, Calendar, ArrowRight, Bookmark, ChevronLeft } from "lucide-react";
+import {
+  Bookmark, Camera, ChevronLeft, ChevronRight, Images, Minus, Pencil,
+  Plus, Search, Settings, Users, X,
+} from "lucide-react";
+import { AtlasBrand } from "./AtlasBrand";
+import { MapTripCarousel } from "./MapTripCarousel";
 import { WorldMap, type WorldMapHandle } from "./WorldMap";
-import type { CountryData } from "../data/mock-data";
-import { COUNTRY_LIST, countsTowardWorldTotal, flagForCountry, resolveCountryId, searchCountries, shapeIdsForCountry } from "../data/countries";
-import { getCityVisitSummaries, toCityMapMarkers } from "../data/city-visits";
+import { getCityVisitSummaries } from "../data/city-visits";
+import { COUNTRY_LIST, getCountry, resolveCountryId, searchCountries, shapeIdsForCountry } from "../data/countries";
 import { useAppData } from "../contexts/AppDataContext";
-import { daysUntil, hasStarted, todayISO } from "../lib/trip-days";
+import { hasStarted, todayISO, tripStatus } from "../lib/trip-days";
+import type { Trip } from "../types/domain";
+import atlas from "./MapAtlas.png";
+import earth from "./MapEarth.png";
+import night from "./MapNight.png";
+import "./MapScreen.css";
 
-const MAP_HINT_KEY = "golden-atlas:map-hint-dismissed";
+const styles = { Atlas: atlas, Earth: earth, Night: night };
+type GlobeStyle = keyof typeof styles;
+const hintKey = "golden-atlas:map-hint-dismissed";
+const styleKey = "golden-atlas:map-style";
+const locationKey = "golden-atlas:map-start-at-location";
+const worldTotal = COUNTRY_LIST.filter(country => country.countsTowardTotal).length;
+
+function readPreference(key: string) {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+
+function savePreference(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* Settings still work for this session. */ }
+}
+
+type Panel = "Search countries" | "Visited countries" | "Bucket list" | "Settings" | "City details";
 
 export function MapScreen() {
   const navigate = useNavigate();
-  const { user, state, toggleBucketList } = useAppData();
-  const appTrips = state?.trips ?? [];
-  const bucketListIds = state?.bucketListIds ?? [];
-  // A country turns gold once a trip there has started; trips planned ahead wait under "Upcoming".
+  const { state, toggleBucketList } = useAppData();
   const today = todayISO();
-  const startedTrips = useMemo(() => appTrips.filter((trip) => hasStarted(trip, today)), [appTrips, today]);
-  const visitedIds = useMemo(() => [...new Set(startedTrips.map((trip) => trip.countryId))], [startedTrips]);
-  const mapRef = useRef<WorldMapHandle>(null);
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [selectedCityId, setSelectedCityId] = useState<string | null>(null);
-  const [selectedShapeId, setSelectedShapeId] = useState<string | null>(null);
-  const [hintDismissed, setHintDismissed] = useState(() => {
-    try { return localStorage.getItem(MAP_HINT_KEY) === "true"; } catch { return false; }
-  });
-  const [selectedName, setSelectedName] = useState("");
-  const [showSearch, setShowSearch] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [showListView, setShowListView] = useState(false);
-
-  // Every country and territory in the database is listed, including places with no tappable shape (such as Antarctica).
-  const allCountries = useMemo<CountryData[]>(() => COUNTRY_LIST.map(({ id, name, flag, continent }) => {
-    const countryTrips = startedTrips.filter((trip) => trip.countryId === id);
-    const dates = countryTrips.flatMap((trip) => [trip.startDate, trip.endDate]).sort();
-    return {
-      id,
-      name,
-      flag,
-      continent,
-      visited: countryTrips.length > 0,
-      bucketList: bucketListIds.includes(id),
-      tripCount: countryTrips.length,
-      photoCount: countryTrips.reduce((sum, trip) => sum + trip.photos.length, 0),
-      firstVisit: dates[0],
-      lastVisit: dates.at(-1),
-    };
-  }), [startedTrips, bucketListIds]);
-  // Aliased map shapes (for example Midway Islands) light up with the place they belong to.
-  const mapVisitedIds = useMemo(() => visitedIds.flatMap(shapeIdsForCountry), [visitedIds]);
-  const mapBucketListIds = useMemo(() => bucketListIds.flatMap(shapeIdsForCountry), [bucketListIds]);
-  const mapPlannedIds = useMemo(
-    () => [...new Set(appTrips.filter((trip) => !hasStarted(trip, today)).map((trip) => trip.countryId))].flatMap(shapeIdsForCountry),
-    [appTrips, today],
-  );
-  const selectedCountry = selectedId
-    ? (allCountries.find((country) => country.id === selectedId) ?? {
-        id: selectedId,
-        name: selectedName,
-        flag: flagForCountry(selectedId),
-        continent: "World",
-        visited: false,
-        bucketList: false,
-        tripCount: 0,
-        photoCount: 0,
-      })
-    : null;
-  const trips = selectedId ? appTrips.filter((trip) => trip.countryId === selectedId) : [];
-  const plannedTrips = trips.filter((trip) => !hasStarted(trip, today)).sort((a, b) => a.startDate.localeCompare(b.startDate));
-  const citySummaries = useMemo(
-    () => selectedId ? getCityVisitSummaries(startedTrips, selectedId) : [],
-    [startedTrips, selectedId],
-  );
-  const cityMarkers = useMemo(() => toCityMapMarkers(citySummaries), [citySummaries]);
-  const selectedCity = selectedCityId
-    ? citySummaries.find((city) => city.id === selectedCityId) ?? null
-    : null;
-  const selectedCityTrips = selectedCity
-    ? appTrips.filter((trip) => selectedCity.tripIds.includes(trip.id))
-    : [];
-
-  const visitedList = allCountries.filter((c) => c.visited);
-  const worldVisitedCount = visitedList.filter((c) => countsTowardWorldTotal(c.id)).length;
-  const otherVisitedCount = visitedList.length - worldVisitedCount;
-  const bucketList = allCountries.filter((c) => c.bucketList);
-
-  const countryById = new Map(allCountries.map((country) => [country.id, country]));
-  const filteredCountries = searchCountries(searchQuery).flatMap((match) => countryById.get(match.id) ?? []);
-
-  const selectCountry = (id: string, name?: string) => {
-    const countryId = resolveCountryId(id);
-    if (!hintDismissed) {
-      setHintDismissed(true);
-      try { localStorage.setItem(MAP_HINT_KEY, "true"); } catch { /* the hint simply returns next visit */ }
+  const trips = useMemo(() => {
+    const priority = { ongoing: 0, past: 1, upcoming: 2 };
+    return [...(state?.trips ?? [])].sort((a, b) =>
+      priority[tripStatus(a, today)] - priority[tripStatus(b, today)] ||
+      b.startDate.localeCompare(a.startDate)
+    );
+  }, [state?.trips, today]);
+  const started = useMemo(() => trips.filter(trip => hasStarted(trip, today)), [trips, today]);
+  const visited = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const trip of started) {
+      const id = resolveCountryId(trip.countryId);
+      counts.set(id, (counts.get(id) ?? 0) + 1);
     }
-    setSelectedCityId(null);
-    setSelectedId(countryId);
-    setSelectedShapeId(id);
-    setSelectedName(allCountries.find((country) => country.id === countryId)?.name ?? name ?? "");
-  };
+    return counts;
+  }, [started]);
+  const visitedCountries = COUNTRY_LIST.filter(country => visited.has(country.id));
+  const score = visitedCountries.filter(country => country.countsTowardTotal).length;
+  const bucket = state?.bucketListIds ?? [];
+  const map = useRef<WorldMapHandle>(null);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const [toolbar, setToolbar] = useState<HTMLElement | null>(null);
+  const [panel, setPanel] = useState<Panel | null>(null);
+  const [query, setQuery] = useState("");
+  const [countryId, setCountryId] = useState<string>();
+  const [tripId, setTripId] = useState<string>();
+  const [cityId, setCityId] = useState<string>();
+  const [hint, setHint] = useState(() => readPreference(hintKey) !== "true");
+  const [style, setStyle] = useState<GlobeStyle>(() => {
+    const saved = readPreference(styleKey);
+    return saved === "Night" || saved === "Earth" ? saved : "Atlas";
+  });
+  const [locationEnabled, setLocationEnabled] = useState(() => readPreference(locationKey) === "true");
+  const [locationMessage, setLocationMessage] = useState("");
+  const interaction = useRef(0);
+  const country = getCountry(countryId);
+  const shown = countryId ? trips.filter(trip => resolveCountryId(trip.countryId) === countryId) : trips;
+  const selected = shown.find(trip => trip.id === tripId) ?? shown[0];
+  const activeId = countryId ?? selected?.countryId;
+  const cities = useMemo(() => activeId ? getCityVisitSummaries(started, activeId) : [], [started, activeId]);
+  const city = cities.find(item => item.id === cityId);
+  const visits = countryId ? visited.get(countryId) ?? 0 : 0;
 
-  const handleCountryClick = (id: string, name: string) => {
-    selectCountry(id, name);
-  };
+  useLayoutEffect(() => setToolbar(document.getElementById("atlas-tools")), []);
+
+  const onInteract = useCallback(() => {
+    interaction.current++;
+    setLocationMessage(message => message === "Checking your location…" ? "" : message);
+  }, []);
+
+  const selectCountry = useCallback((id: string) => {
+    onInteract();
+    setCountryId(resolveCountryId(id));
+    setHint(false);
+    savePreference(hintKey, "true");
+  }, [onInteract]);
+
+  const focusCountry = useCallback((id: string) => {
+    map.current?.focusCountry(id);
+    selectCountry(id);
+  }, [selectCountry]);
+
+  useEffect(() => {
+    if (!locationEnabled) return;
+    const request = ++interaction.current;
+    const fail = (message: string, denied = false) => {
+      if (request !== interaction.current) return;
+      setLocationMessage(message);
+      if (denied) {
+        savePreference(locationKey, "false");
+        setLocationEnabled(false);
+      }
+    };
+    if (!window.isSecureContext || !navigator.geolocation) {
+      fail("Location is unavailable in this browser.");
+      return;
+    }
+    setLocationMessage("Checking your location…");
+    navigator.geolocation.getCurrentPosition(({ coords }) => {
+      if (request !== interaction.current) return;
+      const here = getCountry(map.current?.locate(coords.longitude, coords.latitude));
+      if (!here) {
+        fail("Couldn’t find a country at your location.");
+        return;
+      }
+      focusCountry(here.id);
+      setLocationMessage(`Centered on ${here.name}.`);
+    }, error => {
+      if (error.code === 1) fail("Location access denied. Allow access in your browser to try again.", true);
+      else fail("Couldn’t determine your location. Try again later.");
+    }, { timeout: 10000, maximumAge: 0 });
+    return () => { interaction.current++; };
+  }, [locationEnabled, focusCountry]);
+
+  const initialFocus = useRef(false);
+  useLayoutEffect(() => {
+    if (initialFocus.current || !selected || interaction.current) return;
+    initialFocus.current = true;
+    if (tripStatus(selected, today) === "ongoing") map.current?.focusCountry(selected.countryId);
+  }, [selected, today]);
+
+  useLayoutEffect(() => {
+    if (!panel || dialog.current?.open) return;
+    dialog.current?.showModal();
+    dialog.current?.querySelector("input")?.focus();
+  }, [panel]);
+
+  function openPanel(next: Panel) {
+    onInteract();
+    setQuery("");
+    setPanel(next);
+  }
+
+  function selectTrip(trip: Trip) {
+    onInteract();
+    setTripId(trip.id);
+    map.current?.focusCountry(trip.countryId);
+  }
+
+  function step(direction: number) {
+    const index = shown.indexOf(selected);
+    selectTrip(shown[(index + direction + shown.length) % shown.length]);
+  }
+
+  function reset() {
+    onInteract();
+    setCountryId(undefined);
+    setTripId(selected?.id);
+    if (selected) map.current?.focusCountry(selected.countryId);
+    else map.current?.reset();
+  }
+
+  const tools = (
+    <>
+      <button aria-label="Search countries" onClick={() => openPanel("Search countries")}><Search size={21} /></button>
+      <button aria-label="Map settings" onClick={() => openPanel("Settings")}><Settings size={21} /></button>
+    </>
+  );
+  const results = !panel ? [] : panel === "Visited countries" ? visitedCountries :
+    panel === "Bucket list" ? COUNTRY_LIST.filter(item => bucket.includes(item.id)) : searchCountries(query);
+  const addTrip = () => navigate("/app/add-trip" + (activeId ? `?country=${activeId}` : ""));
+  const album = (trip: Trip) => navigate(`/app/trip/${trip.id}`);
+  const ongoing = selected && tripStatus(selected, today) === "ongoing";
+  const note = selected?.days?.find(day => day.date === today)?.notes || selected?.journal ||
+    selected?.days?.find(day => day.notes.trim())?.notes;
+  const cover = selected?.coverImage || selected?.photos[0]?.url;
+  const photos = selected?.photos.filter(photo => photo.url !== cover).slice(0, 3) ?? [];
 
   return (
-    <div className="h-full flex flex-col relative bg-background overflow-hidden">
-      {/* Top bar */}
-      <div className="absolute top-0 left-0 right-0 z-30 flex items-center justify-between gap-2 px-3 py-2.5">
-        <button
-          onClick={() => navigate("/app/profile")}
-          className="h-11 w-11 overflow-hidden rounded-2xl border-2 flex-shrink-0 shadow-md transition-transform active:scale-95"
-          style={{ borderColor: "var(--gold)", background: "var(--card)" }}
-          aria-label="Open profile and settings"
-        >
-          {user?.avatarUrl ? <img src={user.avatarUrl} alt="" className="w-full h-full object-cover" /> : <span className="flex h-full w-full items-center justify-center text-sm font-bold" style={{ color: "var(--gold)" }}>{user?.name.split(/\s+/).map((part) => part[0]).join("").slice(0,2).toUpperCase()}</span>}
-        </button>
-
-        <div className="min-w-0 flex-1">
-          {showSearch ? (
-            <div className="flex h-11 items-center gap-2 rounded-2xl border px-3 shadow-md backdrop-blur-xl" style={{ background: "var(--map-legend-background)", borderColor: "var(--border)" }}>
-              <Search size={15} style={{ color: "var(--muted-foreground)" }} />
-              <input
-                autoFocus
-                type="text"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search countries..."
-                className="flex-1 bg-transparent outline-none"
-                style={{ fontSize: "14px", color: "var(--foreground)" }}
-              />
-              <button onClick={() => { setShowSearch(false); setSearchQuery(""); }} className="flex h-11 w-11 items-center justify-center" aria-label="Close country search">
-                <X size={15} style={{ color: "var(--muted-foreground)" }} />
-              </button>
-            </div>
-          ) : (
-            <div className="mx-auto flex h-11 max-w-[210px] items-center justify-center gap-3 rounded-2xl border px-4 shadow-md backdrop-blur-xl" style={{ background: "var(--map-legend-background)", borderColor: "var(--border)" }}>
-              <div className="text-right leading-none">
-                <span style={{ color: "var(--foreground)", fontSize: "17px", fontWeight: 700 }}>{worldVisitedCount}</span>
-                <span style={{ color: "var(--muted-foreground)", fontSize: "12px", fontWeight: 600 }}> / 195</span>
-              </div>
-              <div className="h-6 w-px" style={{ background: "var(--border)" }} />
-              <div>
-                <p style={{ color: "var(--gold)", fontSize: "9px", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase" }}>Golden Atlas</p>
-                <p className="whitespace-nowrap" style={{ color: "var(--foreground)", fontSize: "11px", fontWeight: 600 }}>{otherVisitedCount > 0 ? `Countries · +${otherVisitedCount} more` : "Countries visited"}</p>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <button
-          onClick={() => setShowSearch(true)}
-          className="flex h-11 w-11 items-center justify-center rounded-2xl border shadow-md backdrop-blur-xl transition-transform active:scale-95"
-          style={{ background: "var(--map-legend-background)", color: "var(--foreground)", borderColor: "var(--border)" }}
-          aria-label="Search countries"
-        >
-          <Search size={16} />
-        </button>
-      </div>
-
-      {/* List view overlay */}
-      {showListView && (
-        <div className="absolute inset-0 z-40 bg-background flex flex-col" style={{ paddingTop: "56px" }}>
-          <div className="flex items-center justify-between px-5 py-3 border-b" style={{ borderColor: "var(--border)" }}>
-            <h2 style={{ fontSize: "18px", fontWeight: 600, color: "var(--foreground)" }}>Countries</h2>
-            <button onClick={() => setShowListView(false)} style={{ color: "var(--muted-foreground)" }}>
-              <X size={22} />
-            </button>
+    <div className="atlas-map">
+      {toolbar && createPortal(<div className="atlas-map map-tools">{tools}</div>, toolbar)}
+      <header>
+        <button className="home" aria-label="Golden Atlas home" onClick={reset}><AtlasBrand /></button>
+        {tools}
+      </header>
+      <div className={selected ? "map-layout" : "map-layout no-trips"}>
+        <section className="map" aria-label="Explore the globe">
+          <div className="globe">
+            <WorldMap
+              ref={map}
+              styleName={style}
+              visitedIds={[...visited.keys()].flatMap(shapeIdsForCountry)}
+              plannedIds={trips.filter(trip => !hasStarted(trip, today)).flatMap(trip => shapeIdsForCountry(trip.countryId))}
+              bucketListIds={bucket.flatMap(shapeIdsForCountry)}
+              onCountryClick={selectCountry}
+              onInteract={onInteract}
+              cityMarkers={cities}
+              onCityClick={id => { setCityId(id); openPanel("City details"); }}
+            />
           </div>
-          <div className="flex-1 overflow-y-auto">
-            {visitedList.length > 0 && (
-              <div className="px-5 pt-4">
-                <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--muted-foreground)" }}>Visited ({visitedList.length})</p>
-                {visitedList.map((c) => (
-                  <button
-                    key={c.id}
-                    onClick={() => { setShowListView(false); selectCountry(c.id, c.name); }}
-                    className="w-full flex items-center gap-3 py-3 border-b"
-                    style={{ borderColor: "var(--border)" }}
-                  >
-                    <span style={{ fontSize: "24px" }}>{c.flag}</span>
-                    <div className="flex-1 text-left">
-                      <p style={{ fontSize: "15px", fontWeight: 500, color: "var(--foreground)" }}>{c.name}</p>
-                      <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>{c.tripCount} {c.tripCount === 1 ? "trip" : "trips"} · {c.photoCount} photos</p>
-                    </div>
-                    <ArrowRight size={16} style={{ color: "var(--muted-foreground)" }} />
-                  </button>
-                ))}
-              </div>
-            )}
-            {bucketList.length > 0 && (
-              <div className="px-5 pt-4 pb-6">
-                <p className="text-xs font-semibold uppercase tracking-wider mb-2" style={{ color: "var(--muted-foreground)" }}>Bucket list ({bucketList.length})</p>
-                {bucketList.map((c) => (
-                  <button key={c.id} onClick={() => { setShowListView(false); selectCountry(c.id, c.name); }} className="w-full flex items-center gap-3 py-3 border-b" style={{ borderColor: "var(--border)" }}>
-                    <span style={{ fontSize: "24px" }}>{c.flag}</span>
-                    <div className="flex-1 text-left">
-                      <p style={{ fontSize: "15px", fontWeight: 500, color: "var(--foreground)" }}>{c.name}</p>
-                      <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>Bucket list · {c.continent}</p>
-                    </div>
-                    <Bookmark size={16} style={{ color: "#8FB8AD" }} />
-                  </button>
-                ))}
-              </div>
-            )}
+          <div className="north" aria-hidden="true">N
+            <svg width="18" height="38" viewBox="0 0 18 38" stroke="currentColor" fill="none">
+              <path d="M9 1V38M1 29H17M4 24H14M4 34H14M2 20 9 1 16 20 9 16Z" />
+              <path d="M2 20 9 1V16Z" fill="currentColor" />
+            </svg>
           </div>
-        </div>
-      )}
-
-      {/* Search results */}
-      {showSearch && searchQuery && (
-        <div className="absolute top-14 left-4 right-4 z-30 rounded-2xl shadow-lg overflow-hidden" style={{ background: "var(--card)", maxHeight: "300px" }}>
-          <div className="overflow-y-auto" style={{ maxHeight: "300px" }}>
-            {filteredCountries.length === 0 ? (
-              <div className="px-4 py-6 text-center" style={{ color: "var(--muted-foreground)", fontSize: "14px" }}>
-                No countries found
-              </div>
-            ) : (
-              filteredCountries.slice(0, 10).map((c) => (
-                <button
-                  key={c.id}
-                  onClick={() => { selectCountry(c.id, c.name); setShowSearch(false); setSearchQuery(""); }}
-                  className="w-full flex items-center gap-3 px-4 py-3 border-b transition-colors hover:opacity-80"
-                  style={{ borderColor: "var(--border)" }}
-                >
-                  <span style={{ fontSize: "22px" }}>{c.flag}</span>
-                  <div className="flex-1 text-left">
-                    <p style={{ fontSize: "14px", fontWeight: 500, color: "var(--foreground)" }}>{c.name}</p>
-                    <p style={{ fontSize: "12px", color: "var(--muted-foreground)" }}>
-                      {c.visited ? `Visited · ${c.tripCount} trips` : c.bucketList ? "Bucket list" : "Not visited"}
-                    </p>
-                  </div>
-                  {c.visited && <div className="w-2 h-2 rounded-full" style={{ background: "var(--gold)" }} />}
-                  {c.bucketList && <div className="w-2 h-2 rounded-full" style={{ background: "#8FB8AD" }} />}
-                </button>
-              ))
-            )}
+          <div className="scale">
+            <button aria-label="Zoom in" onClick={() => { onInteract(); map.current?.zoomIn(); }}><Plus size={20} /></button>
+            <button aria-label="Zoom out" onClick={() => { onInteract(); map.current?.zoomOut(); }}><Minus size={20} /></button>
           </div>
-        </div>
-      )}
-
-      {/* Map */}
-      <div className="flex-1 relative" style={{ marginTop: "60px" }}>
-        <WorldMap
-          ref={mapRef}
-          visitedIds={mapVisitedIds}
-          bucketListIds={mapBucketListIds}
-          plannedIds={mapPlannedIds}
-          selectedId={selectedId ? selectedShapeId : null}
-          cityMarkers={cityMarkers}
-          selectedCityId={selectedCityId}
-          onCountryClick={handleCountryClick}
-          onCityClick={setSelectedCityId}
-        />
-
-        {/* Map legend */}
-        <div className="absolute bottom-4 left-3 flex items-center gap-3 rounded-full border px-3 py-2 shadow-md" style={{ background: "var(--map-legend-background)", borderColor: "var(--border)", backdropFilter: "blur(14px)" }}>
-          <div className="flex items-center gap-2">
-            <div className="h-2.5 w-2.5 rounded-full" style={{ background: "var(--gold)", boxShadow: "0 0 0 3px color-mix(in srgb, var(--gold) 18%, transparent)" }} />
-            <span style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>Visited</span>
+          <div className="map-legend" aria-hidden="true">
+            <span className="legend-item"><span className="legend-dot" />Visited</span>
+            <span className="legend-item"><span className="legend-selected" />Selected</span>
           </div>
-          <div className="flex items-center gap-2">
-            <div className="h-2.5 w-2.5 rounded-full" style={{ background: "var(--map-bucket)" }} />
-            <span style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>Bucket list</span>
-          </div>
-          {mapPlannedIds.length > 0 && (
-            <div className="flex items-center gap-2">
-              <div className="h-2.5 w-2.5 rounded-full border-2 border-dashed" style={{ borderColor: "var(--gold)" }} />
-              <span style={{ fontSize: "11px", color: "var(--muted-foreground)" }}>Planned</span>
-            </div>
-          )}
-        </div>
-
-        {/* Controls */}
-        <div className="absolute bottom-4 right-3 flex flex-col gap-2">
-          <div className="overflow-hidden rounded-2xl border shadow-md backdrop-blur-xl" style={{ background: "var(--map-legend-background)", borderColor: "var(--border)" }}>
-            <button
-              onClick={() => mapRef.current?.zoomIn()}
-              className="flex h-11 w-11 items-center justify-center border-b"
-              style={{ color: "var(--foreground)", borderColor: "var(--border)" }}
-              aria-label="Zoom in"
-            >
-              <ZoomIn size={17} />
-            </button>
-            <button
-              onClick={() => mapRef.current?.zoomOut()}
-              className="flex h-11 w-11 items-center justify-center border-b"
-              style={{ color: "var(--foreground)", borderColor: "var(--border)" }}
-              aria-label="Zoom out"
-            >
-              <ZoomOut size={17} />
-            </button>
-            <button
-              onClick={() => mapRef.current?.reset()}
-              className="flex h-11 w-11 items-center justify-center"
-              style={{ color: "var(--foreground)" }}
-              aria-label="Show whole world"
-            >
-              <RotateCcw size={16} />
-            </button>
-          </div>
-          <button
-            onClick={() => setShowListView(true)}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl border shadow-md backdrop-blur-xl transition-transform active:scale-95"
-            style={{ background: "var(--map-legend-background)", color: "var(--foreground)", borderColor: "var(--border)" }}
-            aria-label="Open country list"
-          >
-            <List size={18} />
+          <button className="score" aria-haspopup="dialog" onClick={() => openPanel("Visited countries")}>
+            <strong>{score}</strong><span className="score-total"> / {worldTotal} countries</span>
           </button>
-          <button
-            onClick={() => navigate("/app/add-trip")}
-            className="flex h-11 w-11 items-center justify-center rounded-2xl shadow-md transition-transform active:scale-95"
-            style={{ background: "var(--gold)", color: "#1A1814" }}
-            aria-label="Add a trip"
-          >
-            <Plus size={20} strokeWidth={2.5} />
-          </button>
-        </div>
-      </div>
-
-      {/* Country preview sheet */}
-      {selectedId && !selectedCity && (
-        <div
-          className="absolute bottom-0 left-0 right-0 z-30 rounded-t-3xl shadow-2xl"
-          style={{ background: "var(--card)" }}
-        >
-          {/* Handle */}
-          <div className="flex justify-center pt-3 pb-1">
-            <div className="w-10 h-1 rounded-full" style={{ background: "var(--muted)" }} />
-          </div>
-
-          <div className="px-5 pt-2 pb-6">
-            {/* Header */}
-            <div className="flex items-start justify-between mb-4">
-              <div className="flex items-center gap-3">
-                <span style={{ fontSize: "36px" }}>{selectedCountry?.flag}</span>
-                <div>
-                  <h3 style={{ fontSize: "20px", fontWeight: 600, color: "var(--foreground)", letterSpacing: "-0.01em" }}>
-                    {selectedCountry?.name}
-                  </h3>
-                  <div className="flex items-center gap-1.5 mt-0.5">
-                    {selectedCountry?.visited ? (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: "var(--gold-light)", color: "#7A6428" }}>
-                        ✓ Visited
-                      </span>
-                    ) : plannedTrips.length > 0 ? (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: "var(--gold-light)", color: "#7A6428" }}>
-                        ✈ Trip planned
-                      </span>
-                    ) : selectedCountry?.bucketList ? (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: "#E8F4F1", color: "#5A9A8C" }}>
-                        ♡ Bucket list
-                      </span>
-                    ) : (
-                      <span className="px-2 py-0.5 rounded-full text-xs font-medium" style={{ background: "var(--muted)", color: "var(--muted-foreground)" }}>
-                        Not visited
-                      </span>
-                    )}
-                  </div>
-                </div>
-              </div>
-              <button onClick={() => setSelectedId(null)} className="flex h-11 w-11 items-center justify-center" style={{ color: "var(--muted-foreground)" }} aria-label="Close country details">
-                <X size={20} />
-              </button>
+        </section>
+        <article aria-label="Trips">
+          <div className="trips-head">
+            <div className="trips-title">
+              <h2 className="trips-heading">{country?.name ?? "Saved trips"}</h2>
+              {country && <span className="visit-count">{visits} {visits === 1 ? "visit" : "visits"}</span>}
             </div>
-
-            {selectedCountry?.visited && (
-              <>
-                {/* Stats row */}
-                <div className="flex flex-wrap gap-x-4 gap-y-2 mb-4">
-                  {citySummaries.length > 0 && (
-                    <div className="flex items-center gap-1.5">
-                      <MapPin size={14} style={{ color: "var(--map-city-marker)" }} />
-                      <span style={{ fontSize: "13px", color: "var(--foreground)", fontWeight: 500 }}>
-                        {citySummaries.length} {citySummaries.length === 1 ? "city" : "cities"}
-                      </span>
-                    </div>
-                  )}
-                  <div className="flex items-center gap-1.5">
-                    <MapPin size={14} style={{ color: "var(--gold)" }} />
-                    <span style={{ fontSize: "13px", color: "var(--foreground)", fontWeight: 500 }}>{selectedCountry.tripCount} trips</span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <Camera size={14} style={{ color: "var(--gold)" }} />
-                    <span style={{ fontSize: "13px", color: "var(--foreground)", fontWeight: 500 }}>{selectedCountry.photoCount} photos</span>
-                  </div>
-                  {selectedCountry.lastVisit && (
-                    <div className="flex items-center gap-1.5">
-                      <Calendar size={14} style={{ color: "var(--gold)" }} />
-                      <span style={{ fontSize: "13px", color: "var(--foreground)", fontWeight: 500 }}>
-                        {new Date(selectedCountry.lastVisit).getFullYear()}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                {/* Trip preview */}
-                {trips.length > 0 && (
-                  <div className="flex gap-2 mb-4 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-                    {trips.slice(0, 3).map((trip) => (
-                      <button
-                        key={trip.id}
-                        onClick={() => navigate(`/app/trip/${trip.id}`)}
-                        className="flex-shrink-0 rounded-xl overflow-hidden relative"
-                        style={{ width: "100px", height: "70px" }}
-                      >
-                        <img src={trip.coverImage} alt={trip.title} className="w-full h-full object-cover" />
-                        <div className="absolute inset-0" style={{ background: "rgba(0,0,0,0.25)" }} />
-                        <p className="absolute bottom-1.5 left-2 right-2 text-white text-left" style={{ fontSize: "10px", fontWeight: 500, lineHeight: 1.2 }}>
-                          {trip.title.split(" ").slice(0, 2).join(" ")}
-                        </p>
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {/* Actions */}
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => navigate(`/app/country/${selectedId}`)}
-                    className="flex-1 h-11 rounded-xl flex items-center justify-center gap-2 transition-opacity active:opacity-80"
-                    style={{ background: "var(--gold)", color: "#1A1814", fontSize: "14px", fontWeight: 600 }}
-                  >
-                    View memories
-                    <ArrowRight size={15} />
-                  </button>
-                  <button
-                    onClick={() => navigate(`/app/add-trip?country=${selectedId}`)}
-                    className="h-11 px-4 rounded-xl flex items-center justify-center border transition-opacity active:opacity-80"
-                    style={{ borderColor: "var(--border)", color: "var(--foreground)", fontSize: "14px", fontWeight: 500 }}
-                    aria-label={`Add another trip to ${selectedCountry.name}`}
-                  >
-                    <Plus size={16} />
-                  </button>
-                </div>
-              </>
-            )}
-
-            {plannedTrips.length > 0 && (
-              <div className="mb-4 flex flex-col gap-2">
-                {plannedTrips.slice(0, 3).map((trip) => (
-                  <button
-                    key={trip.id}
-                    onClick={() => navigate(`/app/trip/${trip.id}`)}
-                    className="flex min-h-11 items-center justify-between gap-3 rounded-xl border px-3 py-2 text-left"
-                    style={{ borderColor: "var(--border)" }}
-                  >
-                    <span className="min-w-0">
-                      <span className="block truncate" style={{ color: "var(--foreground)", fontSize: "13px", fontWeight: 600 }}>{trip.title}</span>
-                      <span className="block" style={{ color: "var(--muted-foreground)", fontSize: "11px" }}>
-                        Starts in {daysUntil(trip, today)} {daysUntil(trip, today) === 1 ? "day" : "days"} · {new Date(`${trip.startDate}T00:00:00`).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })}
-                      </span>
-                    </span>
-                    <ArrowRight size={14} style={{ color: "var(--gold)" }} />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {!selectedCountry?.visited && (
-              <div className="flex gap-2">
-                <button
-                  onClick={() => navigate(`/app/add-trip?country=${selectedId}`)}
-                  className="flex-1 h-11 rounded-xl flex items-center justify-center gap-2 transition-opacity active:opacity-80"
-                  style={{ background: "var(--gold)", color: "#1A1814", fontSize: "14px", fontWeight: 600 }}
-                >
-                  <Plus size={15} />
-                  Add trip
-                </button>
-                <button
-                    onClick={() => selectedId && toggleBucketList(selectedId)}
-                  aria-pressed={selectedCountry?.bucketList}
-                  aria-label={selectedCountry?.bucketList ? `Remove ${selectedCountry.name} from bucket list` : `Add ${selectedCountry?.name} to bucket list`}
-                  className="flex-1 h-11 rounded-xl flex items-center justify-center gap-2 border transition-opacity active:opacity-80"
-                  style={{
-                    borderColor: selectedCountry?.bucketList ? "var(--map-bucket)" : "var(--border)",
-                    color: selectedCountry?.bucketList ? "var(--map-bucket)" : "var(--foreground)",
-                    fontSize: "14px",
-                    fontWeight: 500,
-                  }}
-                >
-                  <Bookmark size={15} fill={selectedCountry?.bucketList ? "currentColor" : "none"} />
-                  {selectedCountry?.bucketList ? "Remove" : "Bucket list"}
-                </button>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* City preview sheet */}
-      {selectedId && selectedCity && (
-        <div
-          className="absolute bottom-0 left-0 right-0 z-30 rounded-t-3xl shadow-2xl"
-          style={{ background: "var(--card)" }}
-        >
-          <div className="flex justify-center pt-3 pb-1">
-            <div className="w-10 h-1 rounded-full" style={{ background: "var(--muted)" }} />
-          </div>
-
-          <div className="px-5 pt-2 pb-6">
-            <div className="mb-4 flex items-start justify-between gap-3">
-              <div className="flex min-w-0 items-center gap-3">
-                <button
-                  type="button"
-                  onClick={() => setSelectedCityId(null)}
-                  className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-full"
-                  style={{ background: "var(--muted)", color: "var(--foreground)" }}
-                  aria-label={`Back to ${selectedCountry?.name}`}
-                >
-                  <ChevronLeft size={18} />
-                </button>
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <h3 className="truncate" style={{ fontSize: "20px", fontWeight: 650, color: "var(--foreground)", letterSpacing: "-0.01em" }}>
-                      {selectedCity.city}
-                    </h3>
-                    {selectedCity.visitCount > 1 && (
-                      <span className="flex-shrink-0 rounded-full px-2 py-0.5" style={{ background: "var(--gold-light)", color: "var(--gold-dark)", fontSize: "11px", fontWeight: 700 }}>
-                        {selectedCity.visitCount} visits
-                      </span>
-                    )}
-                  </div>
-                  <p className="truncate" style={{ color: "var(--muted-foreground)", fontSize: "12px" }}>
-                    {[selectedCity.region, selectedCountry?.name].filter(Boolean).join(", ")}
-                  </p>
-                </div>
-              </div>
-              <button type="button" onClick={() => setSelectedCityId(null)} className="flex h-11 w-11 items-center justify-center" style={{ color: "var(--muted-foreground)" }} aria-label="Close city details">
-                <X size={20} />
-              </button>
+            <div className="trips-nav">
+              {country && <button aria-pressed={bucket.includes(country.id)} aria-label={`${bucket.includes(country.id) ? "Remove" : "Add"} ${country.name} ${bucket.includes(country.id) ? "from" : "to"} bucket list`} onClick={() => toggleBucketList(country.id)}>
+                <Bookmark size={19} fill={bucket.includes(country.id) ? "currentColor" : "none"} />
+              </button>}
+              {selected && <>
+                <button aria-label="Previous trip" disabled={shown.length < 2} onClick={() => step(-1)}><ChevronLeft size={21} /></button>
+                <button aria-label="Next trip" disabled={shown.length < 2} onClick={() => step(1)}><ChevronRight size={21} /></button>
+                <button aria-label="Edit trip" onClick={() => navigate(`/app/trip/${selected.id}?edit=1`)}><Pencil size={19} /></button>
+              </>}
             </div>
-
-            <div className="mb-4 flex flex-wrap gap-x-4 gap-y-2">
-              <div className="flex items-center gap-1.5">
-                <Calendar size={14} style={{ color: "var(--gold)" }} />
-                <span style={{ fontSize: "13px", color: "var(--foreground)", fontWeight: 500 }}>
-                  Last visited {new Date(selectedCity.lastVisited).getFullYear()}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <MapPin size={14} style={{ color: "var(--gold)" }} />
-                <span style={{ fontSize: "13px", color: "var(--foreground)", fontWeight: 500 }}>
-                  {selectedCityTrips.length} {selectedCityTrips.length === 1 ? "trip" : "trips"}
-                </span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <Camera size={14} style={{ color: "var(--gold)" }} />
-                <span style={{ fontSize: "13px", color: "var(--foreground)", fontWeight: 500 }}>{selectedCity.photoCount} photos</span>
-              </div>
+          </div>
+          {country && <div className="filter-bar">
+            <button className="all-trips" onClick={reset}><X size={15} />All trips</button>
+            {visits > 0 && <button onClick={() => navigate(`/app/country/${country.id}`)}>Country details <ChevronRight size={16} /></button>}
+          </div>}
+          {selected ? <>
+            <MapTripCarousel trips={shown} selected={selected} onSelect={selectTrip} onOpen={album} onInteract={onInteract} interaction={interaction} />
+            <div className="current details" aria-live="polite">
+              <span className="sr-only">{selected.title}</span>
+              <button onClick={() => focusCountry(selected.countryId)}>{selected.country}</button>
+              {selected.companions.length > 0 && <span><Users size={16} />{selected.companions.join(", ")}</span>}
             </div>
-
-            {selectedCity.photos.length > 0 && (
-              <div className="mb-4 flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-                {selectedCity.photos.slice(0, 4).map((photo) => (
-                  <button
-                    key={photo.id}
-                    type="button"
-                    onClick={() => navigate(`/app/memories/${photo.id}`)}
-                    className="h-[66px] w-[82px] flex-shrink-0 overflow-hidden rounded-xl"
-                    aria-label={`View ${photo.caption}`}
-                  >
-                    <img src={photo.url} alt={photo.caption} className="h-full w-full object-cover" />
-                  </button>
-                ))}
-              </div>
-            )}
-
-            {selectedCityTrips.length > 0 && (
-              <div className="mb-4 flex gap-2 overflow-x-auto pb-1" style={{ scrollbarWidth: "none" }}>
-                {selectedCityTrips.map((trip) => (
-                  <button
-                    key={trip.id}
-                    type="button"
-                    onClick={() => navigate(`/app/trip/${trip.id}`)}
-                    className="flex-shrink-0 rounded-full border px-3 py-1.5"
-                    style={{ borderColor: "var(--border)", color: "var(--foreground)", fontSize: "12px", fontWeight: 500 }}
-                  >
-                    {trip.title}
-                  </button>
-                ))}
-              </div>
-            )}
-
-            <button
-              type="button"
-              onClick={() => navigate(`/app/country/${selectedId}`)}
-              className="flex h-11 w-full items-center justify-center gap-2 rounded-xl transition-opacity active:opacity-80"
-              style={{ background: "var(--gold)", color: "#1A1814", fontSize: "14px", fontWeight: 650 }}
-            >
-              View memories
-              <ArrowRight size={15} />
+            {(photos.length > 0 || note) && <section className="trip-extras" aria-label="Selected trip details">
+              {photos.length > 0 && <div className="trip-photos">
+                {photos.map(photo => <button key={photo.id} aria-label={`Open album for ${selected.title}`} onClick={() => album(selected)}>
+                  <img src={photo.thumbnailUrl || photo.url} alt={photo.caption} />
+                </button>)}
+              </div>}
+              {note && <button className="trip-note" onClick={() => album(selected)}><span className="trip-note-text">{note}</span></button>}
+            </section>}
+          </> : <p className="empty">{country ? `No saved trips in ${country.name} yet.` :
+            hint ? "Tap a country to get started" : "Add a trip to start your travel journal."}</p>}
+          <div className="actions">
+            {selected && <button className="primary" onClick={() => ongoing ? navigate(`/app/trip/${selected.id}?capture=today`) : album(selected)}>
+              {ongoing ? <><Camera size={20} />Add memory</> : <><Images size={20} />View album</>}
+            </button>}
+            <button className={selected ? "secondary" : "primary"} onClick={addTrip}>
+              <Plus size={18} />{selected ? "Add another trip" : "Add trip"}
             </button>
           </div>
+        </article>
+      </div>
+      <dialog ref={dialog} onClose={() => setPanel(null)} aria-labelledby="map-panel-title">
+        <div className="row">
+          <h2 id="map-panel-title">{panel === "City details" ? city?.city : panel}</h2>
+          <button aria-label="Close" onClick={() => dialog.current?.close()}><X size={20} /></button>
         </div>
-      )}
-
-      {/* First-time empty state hint */}
-      {!hintDismissed && !selectedId && visitedList.length === 0 && (
-        <div className="absolute bottom-8 left-1/2 -translate-x-1/2 z-20 flex items-center gap-2 px-4 py-2.5 rounded-full shadow-md" style={{ background: "var(--card)" }}>
-          <Info size={14} style={{ color: "var(--gold)" }} />
-          <span style={{ fontSize: "13px", color: "var(--foreground)", fontWeight: 500 }}>Tap a country to get started</span>
-        </div>
-      )}
+        {!panel ? null : panel === "Settings" ? <>
+          <h3>Appearance</h3>
+          <div className="styles">
+            {(Object.keys(styles) as GlobeStyle[]).map(name => <button key={name} aria-pressed={style === name} onClick={() => {
+              setStyle(name);
+              savePreference(styleKey, name);
+            }}>
+              <img src={styles[name]} alt="" />{name}
+            </button>)}
+          </div>
+          <h3>Location</h3>
+          <div className="setting-row">
+            <div>
+              <span className="setting-label" id="location-label">Start at my location</span>
+              <p className="setting-help" id="location-help">Checks your country once on opening. No tracking. Coordinates are not saved.</p>
+            </div>
+            <button className="toggle" role="switch" aria-checked={locationEnabled} aria-labelledby="location-label" aria-describedby="location-help" onClick={() => {
+              onInteract();
+              setLocationMessage("");
+              savePreference(locationKey, String(!locationEnabled));
+              setLocationEnabled(!locationEnabled);
+            }}>
+              <span className="toggle-track" /><span className="toggle-knob" />
+            </button>
+          </div>
+          <p className="setting-status" role="status">{locationMessage}</p>
+        </> : panel === "City details" ? city && <>
+          <p className="visited-summary">{[city.region, getCountry(city.countryId)?.name].filter(Boolean).join(", ")} · {city.visitCount} {city.visitCount === 1 ? "visit" : "visits"} · {city.photoCount} photos</p>
+          <div className="visited-list">
+            {city.photos.slice(0, 4).map(photo => <button key={photo.id} onClick={() => navigate(`/app/memories/${photo.id}`)}>
+              <img className="city-photo" src={photo.thumbnailUrl || photo.url} alt="" />
+              <span>{photo.caption || "View photo"}</span>
+            </button>)}
+            {trips.filter(trip => city.tripIds.includes(trip.id)).map(trip => <button key={trip.id} onClick={() => album(trip)}>{trip.title}<ChevronRight size={17} /></button>)}
+          </div>
+          <button className="primary" onClick={() => navigate(`/app/country/${city.countryId}`)}>View memories</button>
+        </> : <>
+          {panel === "Search countries" && <input type="search" aria-label="Country name" placeholder="Search countries…" value={query} onChange={event => setQuery(event.target.value)} onKeyDown={event => {
+            if (event.key === "Enter" && results[0]) {
+              dialog.current?.close();
+              focusCountry(results[0].id);
+            }
+          }} />}
+          {panel === "Visited countries" && <p className="visited-summary">{score} of {worldTotal} countries visited{visitedCountries.length > score && ` · ${visitedCountries.length - score} other territories or regions`}</p>}
+          {panel !== "Visited countries" && <button onClick={() => { setQuery(""); setPanel(panel === "Bucket list" ? "Search countries" : "Bucket list"); }}>
+            {panel === "Bucket list" ? <><Search size={18} />All countries</> : <><Bookmark size={18} />Bucket list</>}
+          </button>}
+          <div className="visited-list" key={panel + query}>
+            {results.map(item => <button key={item.id} onClick={() => { dialog.current?.close(); focusCountry(item.id); }}>
+              <span className="visited-name">{item.flag} {item.name}</span>
+              {visited.has(item.id) && <span className="visited-count">{visited.get(item.id)} {visited.get(item.id) === 1 ? "visit" : "visits"}</span>}
+            </button>)}
+            {!results.length && <p className="visited-empty">{panel === "Visited countries" ? "No visited countries yet." : panel === "Bucket list" ? "Use the bookmark on a country to add it to your list." : "No countries found."}</p>}
+          </div>
+        </>}
+      </dialog>
     </div>
   );
 }

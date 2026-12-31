@@ -41,11 +41,3 @@ export function getImageQuality(): ImageQuality {
 export function saveImageQuality(value: ImageQuality) {
   localStorage.setItem(IMAGE_QUALITY_KEY, value);
 }
-
-export function markOnboardingComplete() {
-  localStorage.setItem("golden-atlas:onboarding-complete", "true");
-}
-
-export function hasCompletedOnboarding() {
-  return localStorage.getItem("golden-atlas:onboarding-complete") === "true";
-}

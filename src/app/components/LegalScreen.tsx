@@ -7,7 +7,7 @@ const DOCUMENTS = {
     intro: "Golden Atlas is designed as a private, local-first travel diary.",
     sections: [
       ["What this prototype stores", "Accounts, profile details, trips, city stops, journals, favourites, bucket-list choices and processed photos are stored in IndexedDB on this device. Display preferences are stored in localStorage and the active session is stored in sessionStorage."],
-      ["Photos and location", "JPEG and PNG uploads are re-encoded in your browser before storage, which removes embedded EXIF and GPS metadata. City coordinates you intentionally add to a trip remain part of that trip."],
+      ["Photos and location", "JPEG and PNG uploads are re-encoded in your browser before storage, which removes embedded EXIF and GPS metadata. City coordinates you add to a trip remain part of it. If you enable Start at my location, the browser checks your location when the map opens. Golden Atlas identifies your country on this device and does not save or send your current coordinates."],
       ["Sharing and analytics", "This prototype has no public profile, social feed, advertising tracker or remote analytics service. Data stays in this browser unless you export it."],
       ["Your control", "You can export your account metadata, clear temporary browser caches, sign out, or permanently delete the local account and its stored photos from Profile."],
     ],

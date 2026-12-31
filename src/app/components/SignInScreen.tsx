@@ -3,14 +3,6 @@ import { useLocation, useNavigate } from "react-router";
 import { AlertCircle, ArrowLeft, CheckCircle2, Eye, EyeOff, Globe2, ShieldCheck } from "lucide-react";
 import { useAppData } from "../contexts/AppDataContext";
 
-function GoogleIcon() {
-  return <svg viewBox="0 0 24 24" className="h-5 w-5"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92a5.06 5.06 0 0 1-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09Z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06a6.23 6.23 0 0 1-5.84-4.53H2.18v2.84A11 11 0 0 0 12 23Z" fill="#34A853"/><path d="M6.16 14.1A6.6 6.6 0 0 1 5.49 12c0-.73.13-1.43.35-2.09V7.07H2.18A11 11 0 0 0 1 12c0 1.78.43 3.45 1.18 4.93l3.98-2.83Z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15A10.6 10.6 0 0 0 12 1a11 11 0 0 0-9.82 6.07l3.66 2.84A6.23 6.23 0 0 1 12 5.38Z" fill="#EA4335"/></svg>;
-}
-
-function AppleIcon() {
-  return <svg viewBox="0 0 24 24" className="h-5 w-5" fill="currentColor"><path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39a4.84 4.84 0 0 1 4.12-2.51c1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.8-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83ZM13 3.5c.73-.83 1.94-1.46 2.94-1.5.13 1.17-.34 2.35-1.04 3.19-.69.85-1.83 1.51-2.95 1.42-.15-1.15.41-2.35 1.05-3.11Z"/></svg>;
-}
-
 export function SignInScreen() {
   const navigate = useNavigate();
   const location = useLocation();
@@ -79,12 +71,6 @@ export function SignInScreen() {
             </form>
 
             {!resetMode && <>
-              <div className="my-4 flex items-center gap-3"><span className="h-px flex-1" style={{ background: "var(--border)" }} /><span style={{ color: "var(--muted-foreground)", fontSize: "11px" }}>or continue with</span><span className="h-px flex-1" style={{ background: "var(--border)" }} /></div>
-              <div className="grid grid-cols-2 gap-3">
-                <button type="button" disabled title="Available after provider setup" className="flex h-12 items-center justify-center gap-2 rounded-xl border opacity-45" style={{ borderColor: "var(--border)", color: "var(--foreground)" }}><GoogleIcon /><span style={{ fontSize: "13px" }}>Google</span></button>
-                <button type="button" disabled title="Available after provider setup" className="flex h-12 items-center justify-center gap-2 rounded-xl border opacity-45" style={{ borderColor: "var(--border)", color: "var(--foreground)" }}><AppleIcon /><span style={{ fontSize: "13px" }}>Apple</span></button>
-              </div>
-              <p className="mt-2 text-center text-[11px]" style={{ color: "var(--muted-foreground)" }}>Google and Apple are available after provider setup.</p>
               <p className="mt-5 text-center" style={{ color: "var(--muted-foreground)", fontSize: "13px" }}>New to Golden Atlas? <button type="button" onClick={() => navigate("/signup")} style={{ color: "var(--gold)", fontWeight: 600 }}>Create account</button></p>
               {!remote && <button type="button" onClick={() => navigate("/admin-login")} className="mx-auto mt-3 flex min-h-11 items-center justify-center gap-2 px-4 text-xs font-semibold" style={{ color: "var(--muted-foreground)" }}><ShieldCheck size={15} />Admin access</button>}
             </>}

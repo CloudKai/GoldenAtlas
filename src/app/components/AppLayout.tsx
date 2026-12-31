@@ -1,10 +1,11 @@
-import { Outlet, useLocation, useNavigate } from "react-router";
-import { Map, Luggage, Images, BarChart3, User, WifiOff } from "lucide-react";
+import { Link, NavLink, Outlet, useLocation } from "react-router";
+import { Globe2, Luggage, Images, BarChart3, User, WifiOff } from "lucide-react";
 import { useAppData } from "../contexts/AppDataContext";
 import { useOnlineStatus } from "../lib/use-online";
+import { AtlasBrand } from "./AtlasBrand";
 
 const NAV_ITEMS = [
-  { path: "/app/map", icon: Map, label: "Map" },
+  { path: "/app/map", icon: Globe2, label: "Map" },
   { path: "/app/trips", icon: Luggage, label: "Trips" },
   { path: "/app/memories", icon: Images, label: "Memories" },
   { path: "/app/insights", icon: BarChart3, label: "Insights" },
@@ -12,89 +13,37 @@ const NAV_ITEMS = [
 ];
 
 export function AppLayout() {
-  const location = useLocation();
-  const navigate = useNavigate();
+  const { pathname } = useLocation();
   const { remote } = useAppData();
   const online = useOnlineStatus();
-  const isSlideshow = location.pathname === "/app/slideshow";
-  const isSubflow = isSlideshow || location.pathname === "/app/add-trip" || location.pathname.startsWith("/app/trip/") || /^\/app\/memories\/[^/]+$/.test(location.pathname);
-
-  const isActive = (path: string) => {
-    if (path === "/app/map" && location.pathname === "/app") return true;
-    return location.pathname === path || (path !== "/app/map" && location.pathname.startsWith(path));
-  };
+  const fullScreen = pathname === "/app/slideshow" || pathname.startsWith("/app/memories/");
+  const editingTrip = pathname === "/app/add-trip" || pathname.startsWith("/app/trip/");
+  const width = fullScreen || pathname === "/app/map" ? "" : editingTrip ? "max-w-[1040px]" : "max-w-3xl";
 
   return (
-    <div className="flex flex-col h-full bg-background">
-      {/* Status bar */}
-      <div className="flex-shrink-0 h-11 bg-background flex items-center justify-between px-5 pt-2 z-50">
-        <span className="text-xs font-semibold" style={{ color: isSlideshow ? "transparent" : "var(--foreground)" }}>9:41</span>
-        <div className="absolute left-1/2 -translate-x-1/2 top-2 w-24 h-6 bg-foreground rounded-full opacity-90" />
-        <div className="flex items-center gap-1 opacity-70" style={{ color: isSlideshow ? "transparent" : "var(--foreground)" }}>
-          <svg viewBox="0 0 24 12" className="w-5 h-3" fill="currentColor">
-            <rect x="1" y="4" width="4" height="8" rx="1" />
-            <rect x="7" y="2" width="4" height="10" rx="1" />
-            <rect x="13" y="0" width="4" height="12" rx="1" />
-            <rect x="20" y="3" width="3" height="7" rx="1" opacity="0.3" />
-          </svg>
-          <svg viewBox="0 0 16 12" className="w-4 h-3" fill="currentColor">
-            <rect x="0" y="0" width="15" height="12" rx="2" stroke="currentColor" strokeWidth="1.5" fill="none" />
-            <rect x="15.5" y="3.5" width="1.5" height="5" rx="0.75" fill="currentColor" />
-            <rect x="1.5" y="1.5" width="10" height="9" rx="1" fill="currentColor" />
-          </svg>
-        </div>
-      </div>
-
+    <div className="flex h-full flex-col bg-background">
       {remote && !online && (
-        <div role="status" className="flex flex-shrink-0 items-center gap-2 px-4 py-2" style={{ background: "var(--gold-light)", color: "var(--foreground)", fontSize: "12px" }}>
-          <WifiOff size={14} className="flex-shrink-0" />
-          <span>You’re offline. Keep writing: drafts stay on this device until you’re back and tap Save.</span>
+        <div role="status" className="flex shrink-0 items-center gap-2 bg-gold-light px-4 py-2 text-sm">
+          <WifiOff size={16} className="shrink-0" />
+          You’re offline. Text drafts stay on this device until you reconnect and save.
         </div>
       )}
-
-      {/* Main content */}
-      <div className="flex-1 overflow-hidden">
-        <Outlet />
-      </div>
-
-      {/* Bottom navigation */}
-      {!isSubflow && (
-        <nav
-          className="flex-shrink-0 bg-background border-t z-50"
-          style={{ borderColor: "var(--border)", paddingBottom: "env(safe-area-inset-bottom, 8px)" }}
-        >
-          <div className="flex items-stretch h-16">
-            {NAV_ITEMS.map(({ path, icon: Icon, label }) => {
-              const active = isActive(path);
-              return (
-                <button
-                  key={path}
-                  onClick={() => navigate(path)}
-                  className="relative flex-1 flex flex-col items-center justify-center gap-0.5 transition-colors min-h-[44px]"
-                  style={{
-                    color: active ? "var(--gold)" : "var(--muted-foreground)",
-                  }}
-                  aria-label={label}
-                  aria-current={active ? "page" : undefined}
-                >
-                  <Icon size={22} strokeWidth={active ? 2 : 1.5} />
-                  <span className="text-[10px] font-medium leading-none">{label}</span>
-                  {active && (
-                    <span
-                      className="absolute bottom-1 w-1 h-1 rounded-full"
-                      style={{ background: "var(--gold)" }}
-                    />
-                  )}
-                </button>
-              );
-            })}
+      {!fullScreen && !editingTrip && (
+        <nav aria-label="Main" className="order-last shrink-0 border-t pb-[env(safe-area-inset-bottom)] min-[900px]:order-none min-[900px]:border-t-0 min-[900px]:border-b min-[900px]:pb-0">
+          <div className="mx-auto flex h-15 max-w-[1560px] items-center justify-between min-[900px]:h-17 min-[900px]:px-[4vw]">
+            <Link to="/app/map" className="hidden min-[900px]:flex"><AtlasBrand /></Link>
+            {NAV_ITEMS.map(({ path, icon: Icon, label }) => (
+              <NavLink key={path} to={path} className="flex h-full flex-1 flex-col items-center justify-center gap-1 border-b-3 border-transparent pt-1 text-[11px] font-medium text-muted-foreground hover:text-foreground aria-[current=page]:border-gold aria-[current=page]:text-foreground min-[900px]:flex-none min-[900px]:flex-row min-[900px]:gap-2 min-[900px]:text-sm">
+                <Icon size={20} strokeWidth={1.8} aria-hidden />
+                {label}
+              </NavLink>
+            ))}
+            <div id="atlas-tools" className="hidden items-center min-[900px]:flex" />
           </div>
         </nav>
       )}
-
-      {/* Home indicator */}
-      <div className="flex-shrink-0 flex justify-center pb-1 bg-background">
-        <div className="w-32 h-1 rounded-full opacity-30" style={{ background: "var(--foreground)" }} />
+      <div className={`relative mx-auto min-h-0 w-full flex-1 overflow-hidden ${width}`}>
+        <Outlet />
       </div>
     </div>
   );
