@@ -89,6 +89,7 @@
     "@types/topojson-client": "3.1.5",
     "@types/topojson-specification": "1.0.5",
     "@vitejs/plugin-react": "4.7.0",
+    "esbuild": "0.25.12",
     "supabase": "2.109.1",
     "tailwindcss": "4.1.12",
     "vite": "6.3.5"
